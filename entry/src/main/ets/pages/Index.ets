@@ -43,7 +43,7 @@ struct Index {
 
   @State private pageStatus: string = '正在连接';
 
-  private injectionScripts = [
+  private injectionScripts: Array<ScriptItem> = [
     {
       script: ROUTE_HOOK_SCRIPT,
       scriptRules: ['www.yuque.com']
