@@ -5,11 +5,12 @@ HarmonyOS 7 原生外壳 + ArkWeb 网页前端深度改造项目。
 ## 开发规则
 
 - 只在 `main` 分支直接开发；不创建功能分支，不使用 PR。
-- 每次推送到 `main` 都执行 CI；检查通过后自动生成 GitHub Release。
+- 每次推送到 `main` 都执行 ArkTS 编译；编译和校验通过后自动发布 GitHub Release。
+- GitHub Release 的自定义二进制附件只发布未签名 `.hap`，不发布源码 ZIP。
 - CI 失败时不发布。
 - 每次发布使用唯一构建标签：`v<versionName>-build.<run_number>`。
 
-## 当前技术路线
+## 技术路线
 
 本项目不是重新实现语雀业务，也不使用语雀官方 OpenAPI。
 
@@ -22,11 +23,47 @@ Cookie 由 ArkWeb 的 Web 会话管理；应用不读取、不导出、不记录
 
 ## 开发基线
 
-- HarmonyOS 7
-- API 26.0.0
-- DevEco Studio 26.0.0
-- ArkTS / ArkUI / ArkWeb
-- Stage 模型
+- HarmonyOS 7 / API 26.0.0
+- Command Line Tools 26.0.0.851
+- Hvigor 6.26.8
+- JDK 21
+- Node.js 24.14.1
+- ArkTS / ArkUI / ArkWeb / Stage 模型
+
+## CI 构建与发布
+
+GitHub Actions 在每次 `main` 推送后执行：
+
+1. 校验工程配置，并确认签名配置为空。
+2. 使用带版本缓存的 HarmonyOS Command Line Tools。
+3. 校验工具链压缩包 SHA-256。
+4. 执行 Release 模式 ArkTS/HAP 编译。
+5. 验证 HAP ZIP 完整性、`-unsigned.hap` 文件名及无签名元数据。
+6. 将唯一的未签名 HAP 上传到 GitHub Release。
+
+工具链版本固定为 26.0.0.851；缓存命中后不重复下载约 2.3 GB 的工具包。CI 不需要开发者证书、私钥或 GitHub Secrets 中的签名材料。
+
+## 发布产物说明
+
+Release 附件格式：
+
+`yuque-mh-v<versionName>-build.<run_number>-unsigned.hap`
+
+HAP 为 Release 构建，但不包含开发者签名证书或 Profile。**未签名 HAP 不能直接作为普通真机安装包使用**；安装前需要使用自己的授权证书和 Profile 完成签名。
+
+本仓库不会保存或发布任何 `.p12`、`.cer`、`.p7b` 或签名密码。
+
+## 本地构建
+
+使用 DevEco Studio 26.0.0 打开仓库根目录，或配置兼容 API 26 的 Command Line Tools，然后执行：
+
+```bash
+hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=release --no-daemon
+```
+
+未签名 HAP 默认位于：
+
+`entry/build/default/outputs/default/entry-default-unsigned.hap`
 
 ## 当前里程碑
 
@@ -37,18 +74,6 @@ P0：工程骨架与 ArkWeb 入口。
 - 开启 JavaScript、DOM Storage 和图片访问。
 - 仅对 `www.yuque.com` 注入轻量路由钩子。
 - 暂不修改语雀 DOM 结构，待真机检查页面结构后再建立稳定的选择器适配层。
-
-## CI 与发布说明
-
-当前 CI 已自动执行配置校验，并在通过后发布源代码快照 ZIP。
-
-**当前还不会发布可安装 HAP。** HarmonyOS 7 的 HAP 构建需要匹配版本的 Command Line Tools / SDK、Hvigor、JDK 21，以及可用的签名材料。官方流水线要求 Linux 至少 8 GB 内存（推荐 16 GB）和约 100 GB 磁盘空间。完成专用构建环境和签名密钥配置后，再把 HAP 构建与签名接入同一发布工作流；签名材料只放 GitHub Secrets 或受控 Runner，不提交仓库。
-
-## 本地构建
-
-使用 DevEco Studio 26.0.0 打开仓库根目录，完成本机签名配置后构建 `entry` 模块。
-
-当前仓库不提交签名证书、私钥或个人开发者配置。
 
 ## 非目标
 

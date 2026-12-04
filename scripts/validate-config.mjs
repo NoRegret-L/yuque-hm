@@ -18,12 +18,20 @@ const project = readJson('build-profile.json5');
 const product = project.app.products.find((item) => item.name === 'default');
 
 requireCondition(Boolean(product), 'default build product must exist');
+requireCondition(
+  Array.isArray(project.app.signingConfigs) && project.app.signingConfigs.length === 0,
+  'signingConfigs must remain empty; CI publishes unsigned HAP only'
+);
 
 if (product) {
   requireCondition(product.runtimeOS === 'HarmonyOS', 'runtimeOS must be HarmonyOS');
   requireCondition(product.compileSdkVersion === '26.0.0', 'compileSdkVersion must be 26.0.0');
   requireCondition(product.targetSdkVersion === '26.0.0', 'targetSdkVersion must be 26.0.0');
   requireCondition(product.compatibleSdkVersion === '26.0.0', 'compatibleSdkVersion must be 26.0.0');
+  requireCondition(
+    !Object.hasOwn(product, 'signingConfig'),
+    'default product must not reference a signingConfig'
+  );
 }
 
 const app = readJson('AppScope/app.json5');
@@ -46,4 +54,4 @@ if (process.exitCode) {
   process.exit(process.exitCode);
 }
 
-console.log('[config-check] HarmonyOS 7 project configuration is valid.');
+console.log('[config-check] HarmonyOS 7 unsigned-HAP project configuration is valid.');
