@@ -1,31 +1,66 @@
-name: Fast validation
+name: Main CI and Release
 
 on:
   push:
     branches:
       - main
-      - "feat/**"
-  pull_request:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+# A unique group per commit keeps every main push eligible for its own release.
+concurrency:
+  group: main-ci-release-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
-  config:
-    name: Project configuration
+  validate-and-release:
+    name: Validate and publish source snapshot
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Checkout main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: 24
+          ref: main
+          fetch-depth: 2
 
-      - name: Validate HarmonyOS configuration
-        run: node scripts/validate-config.mjs
+      - name: Validate project configuration
+        run: |
+          node --version
+          node --check scripts/validate-config.mjs
+          node scripts/validate-config.mjs
+          git diff --check HEAD^ HEAD
+
+      - name: Package source snapshot
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -e "const fs=require('node:fs'); const config=JSON.parse(fs.readFileSync('AppScope/app.json5','utf8')); process.stdout.write(config.app.versionName)")"
+          TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
+          ARCHIVE="yuque-mh-${TAG}-source.zip"
+          git archive --format=zip --output "${ARCHIVE}" HEAD
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "archive=${ARCHIVE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ steps.package.outputs.tag }}
+          name: Yuque MH ${{ steps.package.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          files: ${{ steps.package.outputs.archive }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+
+      - name: Remove temporary bootstrap branch
+        if: success()
+        shell: bash
+        run: |
+          if git ls-remote --exit-code --heads origin feat/harmonyos7-arkweb-foundation >/dev/null 2>&1; then
+            git push origin --delete feat/harmonyos7-arkweb-foundation
+          fi
