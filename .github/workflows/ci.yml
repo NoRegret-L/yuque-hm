@@ -102,19 +102,26 @@ jobs:
             "${TOOLS_DIR}/bin" \
             "${TOOLS_DIR}/node/bin" \
             "${TOOLS_DIR}/hvigor/bin" \
-            "${TOOLS_DIR}/ohpm/bin" \
-            "${TOOLS_DIR}/sdk/default/openharmony/toolchains"; do
+            "${TOOLS_DIR}/ohpm/bin"; do
             if [[ -d "${dir}" ]]; then
               find "${dir}" -type f -exec chmod u+x {} +
               echo "${dir}" >> "${GITHUB_PATH}"
             fi
           done
 
+          SDK_TOOLCHAINS="${TOOLS_DIR}/sdk/default/openharmony/toolchains"
+          echo "${SDK_TOOLCHAINS}" >> "${GITHUB_PATH}"
           echo "DEVECO_SDK_HOME=${TOOLS_DIR}/sdk" >> "${GITHUB_ENV}"
           echo "HOS_SDK_HOME=${TOOLS_DIR}/sdk" >> "${GITHUB_ENV}"
           echo "OHPM_HOME=${TOOLS_DIR}/ohpm" >> "${GITHUB_ENV}"
+          echo "HDC_HOME=${SDK_TOOLCHAINS}" >> "${GITHUB_ENV}"
           printf 'hwsdk.dir=%s\n' "${TOOLS_DIR}/sdk" > local.properties
 
+          test -x "${TOOLS_DIR}/bin/hvigorw"
+          test -x "${TOOLS_DIR}/bin/ohpm"
+
+      - name: Verify HarmonyOS toolchain versions
+        run: |
           java -version
           node --version
           hvigorw -v
