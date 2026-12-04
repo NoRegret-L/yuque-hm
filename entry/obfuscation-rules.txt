@@ -1,0 +1,2 @@
+# Keep ArkWeb bridge names stable when a bridge is introduced.
+# Add explicit keep rules only after the bridge API has been designed.

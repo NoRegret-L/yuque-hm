@@ -1,0 +1,18 @@
+# HarmonyOS / Hvigor
+.DS_Store
+.idea/
+.vscode/
+oh_modules/
+**/oh_modules/
+build/
+**/build/
+*.hap
+*.hsp
+*.app
+local.properties
+*.log
+
+# Signing material must stay local
+*.p12
+*.cer
+*.p7b
