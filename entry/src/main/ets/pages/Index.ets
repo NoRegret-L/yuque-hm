@@ -58,7 +58,7 @@ struct Index {
     },
     {
       script: YUQUE_HOME_STYLE_SCRIPT,
-      scriptRules: ['www.yuque.com']
+      scriptRules: ['www.yuque.com', 'yuque.com']
     }
   ];
 
@@ -82,7 +82,7 @@ struct Index {
     this.menuBusy = true;
     try {
       const result: string = await this.webController.runJavaScript(YUQUE_HOME_MENU_SCRIPT);
-      const compactResult = result.replace(/\\s/g, '');
+      const compactResult = result.replace(/\s/g, '');
       if (compactResult.includes('"ok":true')) {
         this.pageStatus = '菜单已切换';
       } else if (result.includes('unsupported-origin')) {

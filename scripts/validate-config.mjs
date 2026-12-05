@@ -162,17 +162,17 @@ for (const forbidden of [
 if (styleScript) {
   class FakeStyleElement {
     id = '';
-    children: Array<Object> = [];
+    children = [];
 
-    appendChild(node: Object): void {
+    appendChild(node) {
       this.children.push(node);
     }
   }
 
   class FakeHead {
-    children: Array<FakeStyleElement> = [];
+    children = [];
 
-    appendChild(node: FakeStyleElement): void {
+    appendChild(node) {
       this.children.push(node);
     }
   }
@@ -181,8 +181,8 @@ if (styleScript) {
   const fakeDocument = {
     head,
     getElementById: () => null,
-    createElement: (tag: string) => new FakeStyleElement(),
-    createTextNode: (value: string) => ({ value })
+    createElement: (tag) => new FakeStyleElement(),
+    createTextNode: (value) => ({ value })
   };
   const trustedStyleContext = {
     window: {
@@ -217,7 +217,7 @@ if (styleScript) {
         head: blockedHead,
         getElementById: () => null,
         createElement: () => new FakeStyleElement(),
-        createTextNode: (value: string) => ({ value })
+        createTextNode: (value) => ({ value })
       }
     });
     requireCondition(
