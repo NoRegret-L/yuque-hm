@@ -1,6 +1,9 @@
-# Yuque MH
+# Yuque HM
 
 HarmonyOS 7 原生外壳 + ArkWeb 网页前端深度改造项目。
+
+- Application ID：`com.noregret.yuquehm`。
+- 新包名与旧版 `com.noregret.yuquemh` 属于不同应用身份，旧版应用数据不会自动迁移。
 
 ## 开发规则
 
@@ -47,7 +50,7 @@ GitHub Actions 在每次 `main` 推送后执行：
 
 Release 附件格式：
 
-`yuque-mh-v<versionName>-build.<run_number>-unsigned.hap`
+`yuque-hm-v<versionName>-build.<run_number>-unsigned.hap`
 
 HAP 为 Release 构建，但不包含开发者签名证书或 Profile。**未签名 HAP 不能直接作为普通真机安装包使用**；安装前需要使用自己的授权证书和 Profile 完成签名。
 

@@ -4,7 +4,7 @@ const YUQUE_HOME_URL: string = 'https://www.yuque.com/';
 
 const ROUTE_HOOK_SCRIPT: string = `
 (() => {
-  const marker = '__YUQUE_MH_ROUTE_HOOK_V1__';
+  const marker = '__YUQUE_HM_ROUTE_HOOK_V1__';
   if (window[marker]) {
     return;
   }
@@ -14,7 +14,7 @@ const ROUTE_HOOK_SCRIPT: string = `
   });
 
   const emitRouteChange = () => {
-    window.dispatchEvent(new CustomEvent('yuque-mh:route-change', {
+    window.dispatchEvent(new CustomEvent('yuque-hm:route-change', {
       detail: {
         href: window.location.href,
         pathname: window.location.pathname
@@ -71,7 +71,7 @@ struct Index {
   build() {
     Column() {
       Row() {
-        Text('语雀')
+        Text('语雀 HM')
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor('#202124');

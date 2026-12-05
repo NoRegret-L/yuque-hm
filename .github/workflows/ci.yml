@@ -1,4 +1,4 @@
-name: HarmonyOS 7 HAP CI and Release
+name: Yuque HM - HarmonyOS 7 HAP CI and Release
 
 on:
   push:
@@ -164,7 +164,7 @@ jobs:
 
           VERSION="$(node -e "const fs=require('node:fs'); const app=JSON.parse(fs.readFileSync('AppScope/app.json5','utf8')); process.stdout.write(app.app.versionName)")"
           TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
-          RELEASE_HAP="yuque-mh-${TAG}-unsigned.hap"
+          RELEASE_HAP="yuque-hm-${TAG}-unsigned.hap"
 
           cp "${HAP}" "${RELEASE_HAP}"
           SHA256="$(sha256sum "${RELEASE_HAP}" | cut -d ' ' -f 1)"
@@ -180,7 +180,7 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: ${{ steps.package.outputs.tag }}
-          name: Yuque MH ${{ steps.package.outputs.tag }}
+          name: Yuque HM ${{ steps.package.outputs.tag }}
           target_commitish: ${{ github.sha }}
           files: ${{ steps.package.outputs.hap }}
           fail_on_unmatched_files: true

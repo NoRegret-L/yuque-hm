@@ -35,7 +35,7 @@ if (product) {
 }
 
 const app = readJson('AppScope/app.json5');
-requireCondition(app.app.bundleName === 'com.noregret.yuquemh', 'bundleName changed unexpectedly');
+requireCondition(app.app.bundleName === 'com.noregret.yuquehm', 'bundleName changed unexpectedly');
 
 const moduleConfig = readJson('entry/src/main/module.json5');
 requireCondition(

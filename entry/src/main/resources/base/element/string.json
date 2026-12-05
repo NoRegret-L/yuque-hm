@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "Yuque HarmonyOS 7 client"
+      "value": "Yuque HM HarmonyOS 7 client"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Yuque HarmonyOS client"
+      "value": "Yuque HM HarmonyOS client"
     },
     {
       "name": "EntryAbility_label",
-      "value": "语雀 MH"
+      "value": "语雀 HM"
     }
   ]
 }
