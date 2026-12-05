@@ -1,4 +1,4 @@
-export const YUQUE_HOME_STYLE_SCRIPT: string = \`
+export const YUQUE_HOME_STYLE_SCRIPT: string = `
 (() => {
   const hostname = window.location.hostname.toLowerCase();
   if (window.location.protocol !== 'https:' ||
@@ -42,9 +42,9 @@ export const YUQUE_HOME_STYLE_SCRIPT: string = \`
   });
   return 'style-pending';
 })();
-\`;
+`;
 
-export const YUQUE_HOME_MENU_SCRIPT: string = \`
+export const YUQUE_HOME_MENU_SCRIPT: string = `
 (() => {
   const hostname = window.location.hostname.toLowerCase();
   if (window.location.protocol !== 'https:' ||
@@ -90,4 +90,4 @@ export const YUQUE_HOME_MENU_SCRIPT: string = \`
     action: 'menu-toggle-dispatched'
   });
 })();
-\`;
+`;
