@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { Script } from 'node:vm';
 
 const root = process.cwd();
 
@@ -59,18 +60,36 @@ requireCondition(
   'DOM inspector must be restricted to HTTPS Yuque origins'
 );
 requireCondition(
-  inspector.includes('bodyOutline') &&
-    inspector.includes('editorSignals') &&
+  inspector.includes('schemaVersion: 2') &&
+    inspector.includes('landmarks') &&
+    inspector.includes('appTree') &&
+    inspector.includes('buildFocusedTree') &&
     inspector.includes('data-testid'),
-  'DOM inspector must report structural and editor signals'
+  'DOM inspector must provide the bounded, focused schema-v2 tree'
 );
+
+const scriptMatch = inspector.match(
+  /^export const YUQUE_DOM_INSPECTION_SCRIPT: string = \x60([\s\S]*)\x60;\s*$/
+);
+requireCondition(Boolean(scriptMatch), 'DOM inspector JavaScript template must be extractable');
+if (scriptMatch) {
+  try {
+    new Script(scriptMatch[1], { filename: 'YuqueDomInspection.js' });
+  } catch (error) {
+    requireCondition(false, 'DOM inspector JavaScript syntax invalid: ' + error.message);
+  }
+}
+
 for (const forbidden of [
   'document.cookie',
   'localStorage',
   'sessionStorage',
   'indexedDB',
   'textContent',
-  'innerText'
+  'innerText',
+  'innerHTML',
+  'outerHTML',
+  'window.location.href'
 ]) {
   requireCondition(!inspector.includes(forbidden), `DOM inspector must not read ${forbidden}`);
 }
@@ -79,4 +98,4 @@ if (process.exitCode) {
   process.exit(process.exitCode);
 }
 
-console.log('[config-check] HarmonyOS 7 unsigned-HAP project configuration is valid.');
+console.log('[config-check] HarmonyOS 7 project and bounded DOM inspector are valid.');

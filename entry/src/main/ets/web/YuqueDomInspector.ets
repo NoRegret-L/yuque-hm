@@ -6,7 +6,7 @@ export const YUQUE_DOM_INSPECTION_SCRIPT: string = `
     return JSON.stringify({
       ok: false,
       reason: 'unsupported-origin',
-      schemaVersion: 1
+      schemaVersion: 2
     });
   }
 
@@ -50,8 +50,9 @@ export const YUQUE_DOM_INSPECTION_SCRIPT: string = `
       }
     });
 
+    const tag = element.tagName.toLowerCase();
     return {
-      tag: element.tagName.toLowerCase(),
+      tag,
       id: safeToken(element.id),
       classes,
       role: safeToken(element.getAttribute('role')),
@@ -59,6 +60,9 @@ export const YUQUE_DOM_INSPECTION_SCRIPT: string = `
       hasAriaLabel: element.hasAttribute('aria-label'),
       childCount: element.children.length,
       editable: element.isContentEditable,
+      link: tag === 'a',
+      button: tag === 'button' || element.getAttribute('role') === 'button',
+      input: ['input', 'textarea', 'select'].includes(tag),
       visible: rect.width > 0 && rect.height > 0 &&
         style.display !== 'none' && style.visibility !== 'hidden',
       size: {
@@ -68,55 +72,115 @@ export const YUQUE_DOM_INSPECTION_SCRIPT: string = `
     };
   };
 
-  const outlineBudget = { remaining: 72 };
-  const buildOutline = (element, depth) => {
-    if (!element || depth <= 0 || outlineBudget.remaining <= 0) {
-      return [];
+  const pathToken = (element) => {
+    const tag = element.tagName.toLowerCase();
+    const id = safeToken(element.id);
+    const classes = Array.from(element.classList)
+      .slice(0, 2)
+      .map((name) => safeToken(name))
+      .filter((name) => name.length > 0);
+    const testId = safeToken(element.getAttribute('data-testid'));
+    let token = tag;
+    if (id.length > 0) {
+      token += '#' + id;
     }
-
-    const output = [];
-    const children = Array.from(element.children).slice(0, 10);
-    children.forEach((child) => {
-      if (outlineBudget.remaining <= 0) {
-        return;
-      }
-      outlineBudget.remaining -= 1;
-      const node = describeElement(child);
-      node.children = buildOutline(child, depth - 1);
-      output.push(node);
-    });
-    return output;
+    if (classes.length > 0) {
+      token += '.' + classes.join('.');
+    }
+    if (testId.length > 0) {
+      token += '[testid=' + testId + ']';
+    }
+    return token;
   };
 
-  const body = document.body;
-  const candidateSelector = [
-    'header',
-    'nav',
-    'main',
-    'aside',
-    'footer',
-    '[role="main"]',
-    '[role="navigation"]',
-    '[role="toolbar"]',
-    '[contenteditable]',
-    '[data-testid]',
-    '[data-test]'
-  ].join(',');
+  // Breadth-first traversal keeps the report representative across sibling
+  // regions instead of spending the whole node budget on one deep branch.
+  const buildFocusedTree = (root, maxDepth, maxNodes) => {
+    if (!root) {
+      return {
+        available: false,
+        nodes: [],
+        nodesOmitted: 0
+      };
+    }
 
-  const candidates = Array.from(document.querySelectorAll(candidateSelector))
-    .slice(0, 48)
-    .map((element) => describeElement(element));
+    const rootPath = pathToken(root);
+    const queue = [{
+      element: root,
+      parentIndex: -1,
+      depth: 0,
+      path: rootPath
+    }];
+    const nodes = [];
+    let cursor = 0;
+
+    while (cursor < queue.length && nodes.length < maxNodes) {
+      const current = queue[cursor++];
+      const index = nodes.length;
+      const node = describeElement(current.element);
+      node.index = index;
+      node.parentIndex = current.parentIndex;
+      node.depth = current.depth;
+      node.path = current.path;
+      node.childrenOmitted = 0;
+      nodes.push(node);
+
+      if (current.depth >= maxDepth) {
+        continue;
+      }
+
+      const children = Array.from(current.element.children);
+      const selectedChildren = children.slice(0, 12);
+      node.childrenOmitted = Math.max(0, children.length - selectedChildren.length);
+      selectedChildren.forEach((child) => {
+        queue.push({
+          element: child,
+          parentIndex: index,
+          depth: current.depth + 1,
+          path: current.path + ' > ' + pathToken(child)
+        });
+      });
+    }
+
+    return {
+      available: true,
+      maxDepth,
+      maxNodes,
+      nodes,
+      nodesOmitted: Math.max(0, queue.length - cursor)
+    };
+  };
 
   const count = (selector) => document.querySelectorAll(selector).length;
+  const landmarkSelectors = [
+    '#ReactApp',
+    '.m-wrapper',
+    '#header.m-header',
+    '.m-content',
+    '[data-testid="dashboard-index"]',
+    '[data-testid="footer"]'
+  ];
+  const landmarks = landmarkSelectors.map((selector) => {
+    const matches = Array.from(document.querySelectorAll(selector)).slice(0, 4);
+    return {
+      selector,
+      matchCount: count(selector),
+      matches: matches.map((element) => describeElement(element))
+    };
+  });
+
+  const focusRoot = document.querySelector('#ReactApp') ||
+    document.querySelector('.m-wrapper') ||
+    document.body;
   const pathnameSegments = window.location.pathname
     .split('/')
     .filter((segment) => segment.length > 0);
 
   const report = {
     ok: true,
-    schemaVersion: 1,
+    schemaVersion: 2,
     adapter: 'yuque-hm-dom-inspector',
-    origin: window.location.origin,
+    host: hostname,
     pathDepth: pathnameSegments.length,
     hasHashRoute: window.location.hash.length > 0,
     readyState: document.readyState,
@@ -140,6 +204,14 @@ export const YUQUE_DOM_INSPECTION_SCRIPT: string = `
       iframes: count('iframe'),
       images: count('img')
     },
+    shellSignals: {
+      reactRoot: count('#ReactApp') > 0,
+      mobileWrapper: count('.m-wrapper') > 0,
+      mobileHeader: count('#header.m-header') > 0,
+      mobileContent: count('.m-content') > 0,
+      dashboard: count('[data-testid="dashboard-index"]') > 0,
+      footer: count('[data-testid="footer"]') > 0
+    },
     editorSignals: {
       contentEditable: count('[contenteditable]') > 0,
       slate: count('[data-slate-editor]') > 0,
@@ -147,14 +219,16 @@ export const YUQUE_DOM_INSPECTION_SCRIPT: string = `
       prosemirror: count('.ProseMirror') > 0,
       tiptap: count('[data-tiptap-editor]') > 0
     },
-    bodyOutline: buildOutline(body, 3),
-    candidates,
+    landmarks,
+    appTree: buildFocusedTree(focusRoot, 5, 120),
     privacy: {
       pageTextCaptured: false,
       inputValuesCaptured: false,
       fullUrlsCaptured: false,
+      linkDestinationsCaptured: false,
       cookiesCaptured: false,
-      browserStorageCaptured: false
+      browserStorageCaptured: false,
+      domMutated: false
     }
   };
 
