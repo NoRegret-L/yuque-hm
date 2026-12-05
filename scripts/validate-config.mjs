@@ -121,12 +121,23 @@ const menuScript = extractTemplateScript(
   'YUQUE_HOME_MENU_SCRIPT',
   'YuqueHomeMenu.js'
 );
+const styleScript = extractTemplateScript(
+  adapter,
+  'YUQUE_HOME_STYLE_SCRIPT',
+  'YuqueHomeStyle.js'
+);
 
 requireCondition(
   adapter.includes("hostname !== 'www.yuque.com'") &&
     adapter.includes("hostname !== 'yuque.com'") &&
     adapter.includes("window.location.protocol !== 'https:'"),
   'home adapter must be restricted to HTTPS Yuque origins'
+);
+requireCondition(
+  adapter.includes('visibility: hidden !important') &&
+    adapter.includes('pointer-events: none !important') &&
+    adapter.includes('document.createTextNode(css)'),
+  'home adapter must hide only the observed web menu while retaining the DOM click target'
 );
 requireCondition(
   adapter.includes('#ReactApp .m-wrapper > #header.m-header .navi-left > .btn-burger') &&
@@ -148,9 +159,81 @@ for (const forbidden of [
   requireCondition(!adapter.includes(forbidden), `home adapter must not read ${forbidden}`);
 }
 
+if (styleScript) {
+  class FakeStyleElement {
+    id = '';
+    children: Array<Object> = [];
+
+    appendChild(node: Object): void {
+      this.children.push(node);
+    }
+  }
+
+  class FakeHead {
+    children: Array<FakeStyleElement> = [];
+
+    appendChild(node: FakeStyleElement): void {
+      this.children.push(node);
+    }
+  }
+
+  const head = new FakeHead();
+  const fakeDocument = {
+    head,
+    getElementById: () => null,
+    createElement: (tag: string) => new FakeStyleElement(),
+    createTextNode: (value: string) => ({ value })
+  };
+  const trustedStyleContext = {
+    window: {
+      location: { protocol: 'https:', hostname: 'www.yuque.com' }
+    },
+    document: fakeDocument
+  };
+
+  try {
+    const result = runInNewContext(styleScript, trustedStyleContext);
+    const style = head.children[0];
+    const cssText = String(style?.children[0]?.value || '');
+    requireCondition(
+      result === 'style-installed' &&
+        style?.id === 'yuque-hm-native-menu-style-v1' &&
+        cssText.includes('.btn-burger') &&
+        cssText.includes('visibility: hidden') &&
+        cssText.includes('pointer-events: none'),
+      'home stylesheet must hide only the observed web menu control'
+    );
+  } catch (error) {
+    requireCondition(false, 'home stylesheet smoke test failed: ' + error.message);
+  }
+
+  const blockedHead = new FakeHead();
+  try {
+    const result = runInNewContext(styleScript, {
+      window: {
+        location: { protocol: 'https:', hostname: 'example.com' }
+      },
+      document: {
+        head: blockedHead,
+        getElementById: () => null,
+        createElement: () => new FakeStyleElement(),
+        createTextNode: (value: string) => ({ value })
+      }
+    });
+    requireCondition(
+      result === 'unsupported-origin' && blockedHead.children.length === 0,
+      'home stylesheet must not modify non-Yuque origins'
+    );
+  } catch (error) {
+    requireCondition(false, 'home stylesheet origin-guard test failed: ' + error.message);
+  }
+}
+
 if (menuScript) {
   class FakeHTMLElement {
     clicked = false;
+
+    isConnected = true;
 
     getBoundingClientRect() {
       return { width: 120, height: 52 };
@@ -166,7 +249,7 @@ if (menuScript) {
   const trustedContext = {
     window: {
       location: { protocol: 'https:', hostname: 'www.yuque.com' },
-      getComputedStyle: () => ({ display: 'block', visibility: 'visible' })
+      getComputedStyle: () => ({ display: 'block', visibility: 'hidden' })
     },
     document: {
       querySelectorAll: (value) => value === selector ? [target] : []
@@ -178,7 +261,7 @@ if (menuScript) {
     const result = JSON.parse(runInNewContext(menuScript, trustedContext));
     requireCondition(
       result.ok === true && target.clicked,
-      'home adapter must dispatch click on the unique visible Yuque menu'
+      'home adapter must dispatch click on the unique CSS-hidden Yuque menu'
     );
   } catch (error) {
     requireCondition(false, 'home adapter smoke test failed: ' + error.message);

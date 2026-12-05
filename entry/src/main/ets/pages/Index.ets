@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { YUQUE_DOM_INSPECTION_SCRIPT } from '../web/YuqueDomInspector';
-import { YUQUE_HOME_MENU_SCRIPT } from '../web/YuqueHomeAdapter';
+import { YUQUE_HOME_MENU_SCRIPT, YUQUE_HOME_STYLE_SCRIPT } from '../web/YuqueHomeAdapter';
 
 const YUQUE_HOME_URL: string = 'https://www.yuque.com/';
 
@@ -55,6 +55,10 @@ struct Index {
     {
       script: ROUTE_HOOK_SCRIPT,
       scriptRules: ['www.yuque.com']
+    },
+    {
+      script: YUQUE_HOME_STYLE_SCRIPT,
+      scriptRules: ['www.yuque.com']
     }
   ];
 
@@ -78,14 +82,21 @@ struct Index {
     this.menuBusy = true;
     try {
       const result: string = await this.webController.runJavaScript(YUQUE_HOME_MENU_SCRIPT);
-      if (result.includes('"ok":true')) {
-        this.pageStatus = '菜单操作已发送';
+      const compactResult = result.replace(/\\s/g, '');
+      if (compactResult.includes('"ok":true')) {
+        this.pageStatus = '菜单已切换';
       } else if (result.includes('unsupported-origin')) {
         this.pageStatus = '非语雀页面';
+      } else if (result.includes('menu-not-unique')) {
+        this.pageStatus = '菜单不唯一';
+      } else if (result.includes('menu-not-connected')) {
+        this.pageStatus = '菜单已失效';
       } else if (result.includes('menu-not-visible')) {
-        this.pageStatus = '菜单当前不可见';
+        this.pageStatus = '菜单不可用';
+      } else if (result.includes('menu-not-found')) {
+        this.pageStatus = '未找到菜单';
       } else {
-        this.pageStatus = '未找到语雀菜单';
+        this.pageStatus = '菜单操作失败';
       }
     } catch {
       this.pageStatus = '菜单操作失败';
@@ -149,39 +160,46 @@ struct Index {
     Column() {
       Row() {
         Text('语雀 HM')
-          .fontSize(18)
+          .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor('#202124');
 
         Button(this.menuBusy ? '…' : '菜单')
-          .fontSize(12)
+          .fontSize(11)
+          .width(48)
           .height(32)
-          .margin({ left: 8 })
+          .margin({ left: 6 })
           .enabled(this.pageLoaded && !this.menuBusy)
           .onClick(() => this.triggerYuqueMenu());
 
         Blank();
 
         Text(this.pageStatus)
-          .fontSize(11)
+          .fontSize(9)
           .fontColor('#7A8492')
+          .width(52)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
           .margin({ right: 4 });
 
         Button('后退')
-          .fontSize(12)
+          .fontSize(11)
+          .width(44)
           .height(32)
           .onClick(() => this.goBack());
 
         Button('刷新')
-          .fontSize(12)
+          .fontSize(11)
+          .width(44)
           .height(32)
-          .margin({ left: 4 })
+          .margin({ left: 3 })
           .onClick(() => this.refreshPage());
 
         Button(this.diagnosticBusy ? '采集' : '结构')
-          .fontSize(12)
+          .fontSize(11)
+          .width(44)
           .height(32)
-          .margin({ left: 4 })
+          .margin({ left: 3 })
           .enabled(this.pageLoaded && !this.diagnosticBusy)
           .onClick(() => this.inspectPage());
       }
