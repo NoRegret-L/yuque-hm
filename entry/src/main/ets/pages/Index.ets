@@ -1,4 +1,6 @@
 import { webview } from '@kit.ArkWeb';
+import { pasteboard } from '@kit.BasicServicesKit';
+import { YUQUE_DOM_INSPECTION_SCRIPT } from '../web/YuqueDomInspector';
 
 const YUQUE_HOME_URL: string = 'https://www.yuque.com/';
 
@@ -42,6 +44,10 @@ struct Index {
   private webController: webview.WebviewController = new webview.WebviewController();
 
   @State private pageStatus: string = '正在连接';
+  @State private pageLoaded: boolean = false;
+  @State private diagnosticBusy: boolean = false;
+  @State private diagnosticsVisible: boolean = false;
+  @State private diagnosticReport: string = '';
 
   private injectionScripts: Array<ScriptItem> = [
     {
@@ -57,10 +63,55 @@ struct Index {
   }
 
   private refreshPage(): void {
+    this.diagnosticsVisible = false;
+    this.pageLoaded = false;
     this.webController.refresh();
   }
 
+  private async inspectPage(): Promise<void> {
+    if (!this.pageLoaded || this.diagnosticBusy) {
+      return;
+    }
+
+    this.diagnosticBusy = true;
+    try {
+      const result: string = await this.webController.runJavaScript(YUQUE_DOM_INSPECTION_SCRIPT);
+      this.diagnosticReport = result;
+      this.diagnosticsVisible = true;
+    } catch {
+      this.diagnosticReport = JSON.stringify({
+        ok: false,
+        reason: 'inspection-failed',
+        hint: '请确认语雀页面加载完成后重试。'
+      }, null, 2);
+      this.diagnosticsVisible = true;
+    } finally {
+      this.diagnosticBusy = false;
+    }
+  }
+
+  private async copyDiagnosticReport(): Promise<void> {
+    if (this.diagnosticReport.length === 0) {
+      return;
+    }
+
+    try {
+      const data = pasteboard.createData(
+        pasteboard.MIMETYPE_TEXT_PLAIN,
+        this.diagnosticReport
+      );
+      await pasteboard.getSystemPasteboard().setData(data);
+      this.pageStatus = '诊断已复制';
+    } catch {
+      this.pageStatus = '复制失败';
+    }
+  }
+
   onBackPress(): boolean {
+    if (this.diagnosticsVisible) {
+      this.diagnosticsVisible = false;
+      return true;
+    }
     if (this.webController.accessBackward()) {
       this.webController.backward();
       return true;
@@ -72,27 +123,38 @@ struct Index {
     Column() {
       Row() {
         Text('语雀 HM')
-          .fontSize(20)
+          .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor('#202124');
 
         Blank();
 
         Text(this.pageStatus)
-          .fontSize(12)
+          .fontSize(11)
           .fontColor('#7A8492')
-          .margin({ right: 8 });
+          .margin({ right: 4 });
 
         Button('后退')
+          .fontSize(12)
+          .height(32)
           .onClick(() => this.goBack());
 
         Button('刷新')
-          .margin({ left: 8 })
+          .fontSize(12)
+          .height(32)
+          .margin({ left: 4 })
           .onClick(() => this.refreshPage());
+
+        Button(this.diagnosticBusy ? '采集' : '结构')
+          .fontSize(12)
+          .height(32)
+          .margin({ left: 4 })
+          .enabled(this.pageLoaded && !this.diagnosticBusy)
+          .onClick(() => this.inspectPage());
       }
       .width('100%')
       .height(56)
-      .padding({ left: 16, right: 16 })
+      .padding({ left: 12, right: 12 })
       .backgroundColor('#FFFFFF');
 
       Web({
@@ -105,15 +167,63 @@ struct Index {
         .runJavaScriptOnDocumentStart(this.injectionScripts)
         .onPageBegin(() => {
           this.pageStatus = '加载中';
+          this.pageLoaded = false;
+          this.diagnosticsVisible = false;
         })
         .onPageEnd(() => {
           this.pageStatus = '已连接';
+          this.pageLoaded = true;
         })
         .onErrorReceive(() => {
           this.pageStatus = '加载失败';
+          this.pageLoaded = false;
         })
         .width('100%')
         .layoutWeight(1);
+
+      if (this.diagnosticsVisible) {
+        Column() {
+          Row() {
+            Text('页面结构诊断')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#202124');
+
+            Blank();
+
+            Button('复制报告')
+              .fontSize(12)
+              .height(32)
+              .onClick(() => this.copyDiagnosticReport());
+
+            Button('关闭')
+              .fontSize(12)
+              .height(32)
+              .margin({ left: 6 })
+              .onClick(() => {
+                this.diagnosticsVisible = false;
+              });
+          }
+          .width('100%')
+          .height(44);
+
+          Scroll() {
+            Text(this.diagnosticReport)
+              .fontSize(10)
+              .fontColor('#334155')
+              .fontFamily('monospace')
+              .copyOption(CopyOptions.LocalDevice)
+              .width('100%');
+          }
+          .layoutWeight(1)
+          .width('100%');
+        }
+        .width('100%')
+        .height('46%')
+        .padding(12)
+        .backgroundColor('#FFFFFF')
+        .border({ width: 1, color: '#D8DEE8' });
+      }
     }
     .width('100%')
     .height('100%')

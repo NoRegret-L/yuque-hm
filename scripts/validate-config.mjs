@@ -50,6 +50,31 @@ requireCondition(
 const pages = readJson('entry/src/main/resources/base/profile/main_pages.json');
 requireCondition(pages.src.includes('pages/Index'), 'pages/Index must be registered');
 
+const inspectorPath = 'entry/src/main/ets/web/YuqueDomInspector.ets';
+const inspector = readFileSync(resolve(root, inspectorPath), 'utf8');
+requireCondition(
+  inspector.includes("hostname !== 'www.yuque.com'") &&
+    inspector.includes("hostname !== 'yuque.com'") &&
+    inspector.includes("window.location.protocol !== 'https:'"),
+  'DOM inspector must be restricted to HTTPS Yuque origins'
+);
+requireCondition(
+  inspector.includes('bodyOutline') &&
+    inspector.includes('editorSignals') &&
+    inspector.includes('data-testid'),
+  'DOM inspector must report structural and editor signals'
+);
+for (const forbidden of [
+  'document.cookie',
+  'localStorage',
+  'sessionStorage',
+  'indexedDB',
+  'textContent',
+  'innerText'
+]) {
+  requireCondition(!inspector.includes(forbidden), `DOM inspector must not read ${forbidden}`);
+}
+
 if (process.exitCode) {
   process.exit(process.exitCode);
 }
