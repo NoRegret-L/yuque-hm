@@ -37,14 +37,30 @@ Cookie 由 ArkWeb 的 Web 会话管理；应用不读取、不导出、不记录
 
 GitHub Actions 在每次 `main` 推送后执行：
 
-1. 校验工程配置、DOM 诊断脚本语法，并确认签名配置为空。
-2. 使用带版本缓存的 HarmonyOS Command Line Tools。
-3. 校验工具链压缩包 SHA-256。
-4. 执行 Release 模式 ArkTS/HAP 编译。
-5. 验证 HAP ZIP 完整性、`-unsigned.hap` 文件名及无签名元数据。
-6. 将唯一的未签名 HAP 上传到 GitHub Release。
+1. 校验工程配置、DOM 诊断脚本和首页菜单脚本语法，并确认签名配置为空。
+2. 使用 Node.js 内置 VM 对菜单选择器和 HTTPS 来源保护执行行为冒烟测试。
+3. 使用带版本缓存的 HarmonyOS Command Line Tools。
+4. 校验工具链压缩包 SHA-256。
+5. 执行 Release 模式 ArkTS/HAP 编译。
+6. 验证 HAP ZIP 完整性、`-unsigned.hap` 文件名及无签名元数据。
+7. 将唯一的未签名 HAP 上传到 GitHub Release。
 
-工具链版本固定为 26.0.0.851；缓存命中后不重复下载约 2.3 GB 的工具包。CI 不需要开发者证书、私钥或 GitHub Secrets 中的签名材料。
+工具链版本固定为 26.0.0.851；缓存命中后不重复下载约 2.3 GB 的工具包。CI 不需要开发者证书、私钥或 GitHub Secrets 中的签名材料。脚本检查在工具链下载之前执行，不增加 npm 依赖。
+
+## 首页原生菜单适配
+
+真机 DOM 报告确认首页存在以下结构：
+
+- `#ReactApp .m-wrapper > #header.m-header`
+- `.navi-left > .btn-burger`
+- `.m-header-logo`
+- `.navi-right > .navi-new`
+- `.m-content`
+- `[data-testid="dashboard-index"]`
+
+当前版本在 ArkUI 顶部工具栏增加“菜单”按钮。用户主动点击时，ArkTS 通过 ArkWeb `runJavaScript()` 检查当前 HTTPS 来源，并且只在菜单选择器唯一、可见时调用原网页 `.btn-burger` 的 `click()`。
+
+这一步复用语雀自己的 React 菜单事件，不重新实现抽屉，不修改 DOM/CSS，不读取正文、链接目标或登录凭据。网页原菜单暂时保留，作为真机验证期间的回退入口。确认原生按钮能稳定打开同一个菜单后，再在后续版本隐藏重复的网页入口。
 
 ## 页面结构诊断
 
@@ -59,8 +75,6 @@ GitHub Actions 在每次 `main` 推送后执行：
 结构树最多遍历 120 个节点、5 层深度，每个节点最多展开 12 个直接子节点。广度优先遍历优先覆盖同级区域，避免深层大分支耗尽预算。
 
 诊断报告不会读取页面正文、输入框内容、完整 URL、链接目标、Cookie 或浏览器存储，也不会修改 DOM。采集仅在用户主动点击时执行，并且只允许 HTTPS 的 `yuque.com` 页面。报告使用主机名而非完整 Origin，避免复制到 Markdown 时被自动转换为链接。
-
-CI 在下载 HarmonyOS 工具链之前，先用 Node.js 内置 JavaScript 解析器检查注入脚本语法及隐私约束，不新增 npm 依赖。
 
 ## 发布产物说明
 
@@ -86,14 +100,13 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 
 ## 当前里程碑
 
-P1：语雀页面结构诊断与适配准备。
+P1.2：首页原生菜单交互验证。
 
-- ArkUI 原生标题栏、返回和刷新。
-- 加载语雀 Web 首页。
-- 开启 JavaScript、DOM Storage 和图片访问。
-- 仅对 `www.yuque.com` 注入轻量路由钩子。
-- 用户主动触发限额 DOM 结构诊断，报告不包含正文、输入值、完整 URL 或登录凭据。
-- 依据真机报告建立稳定的选择器适配层；在确认具体页面节点前，不批量隐藏或重排网页结构。
+- ArkUI 原生工具栏提供“菜单”入口。
+- 点击时通过受 HTTPS Yuque 来源保护的 ArkWeb `runJavaScript()` 触发网页原有菜单。
+- 网页原菜单保留，作为验证阶段的回退入口。
+- 不重写抽屉、不修改网页 DOM/CSS、不影响语雀登录、会员或编辑器。
+- 下一阶段根据真机验证结果决定隐藏重复网页入口，并继续适配 Dashboard。
 
 ## 非目标
 

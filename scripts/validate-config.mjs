@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Script } from 'node:vm';
+import { Script, runInNewContext } from 'node:vm';
 
 const root = process.cwd();
 
@@ -12,6 +12,25 @@ function requireCondition(condition, message) {
   if (!condition) {
     console.error(`[config-check] FAIL: ${message}`);
     process.exitCode = 1;
+  }
+}
+
+function extractTemplateScript(source, exportName, filename) {
+  const expression = new RegExp(
+    `^export const ${exportName}: string = \\\`([\\\\s\\\\S]*)\\\`;\\\\s*$`
+  );
+  const match = source.match(expression);
+  requireCondition(Boolean(match), `${filename} JavaScript template must be extractable`);
+  if (!match) {
+    return null;
+  }
+
+  try {
+    new Script(match[1], { filename });
+    return match[1];
+  } catch (error) {
+    requireCondition(false, `${filename} JavaScript syntax invalid: ${error.message}`);
+    return null;
   }
 }
 
@@ -68,17 +87,11 @@ requireCondition(
   'DOM inspector must provide the bounded, focused schema-v2 tree'
 );
 
-const scriptMatch = inspector.match(
-  /^export const YUQUE_DOM_INSPECTION_SCRIPT: string = \x60([\s\S]*)\x60;\s*$/
+const inspectorScript = extractTemplateScript(
+  inspector,
+  'YUQUE_DOM_INSPECTION_SCRIPT',
+  'YuqueDomInspection.js'
 );
-requireCondition(Boolean(scriptMatch), 'DOM inspector JavaScript template must be extractable');
-if (scriptMatch) {
-  try {
-    new Script(scriptMatch[1], { filename: 'YuqueDomInspection.js' });
-  } catch (error) {
-    requireCondition(false, 'DOM inspector JavaScript syntax invalid: ' + error.message);
-  }
-}
 
 for (const forbidden of [
   'document.cookie',
@@ -94,8 +107,103 @@ for (const forbidden of [
   requireCondition(!inspector.includes(forbidden), `DOM inspector must not read ${forbidden}`);
 }
 
+const adapterPath = 'entry/src/main/ets/web/YuqueHomeAdapter.ets';
+const adapter = readFileSync(resolve(root, adapterPath), 'utf8');
+const menuScript = extractTemplateScript(
+  adapter,
+  'YUQUE_HOME_MENU_SCRIPT',
+  'YuqueHomeMenu.js'
+);
+
+requireCondition(
+  adapter.includes("hostname !== 'www.yuque.com'") &&
+    adapter.includes("hostname !== 'yuque.com'") &&
+    adapter.includes("window.location.protocol !== 'https:'"),
+  'home adapter must be restricted to HTTPS Yuque origins'
+);
+requireCondition(
+  adapter.includes('#ReactApp .m-wrapper > #header.m-header .navi-left > .btn-burger') &&
+    adapter.includes('target.click()'),
+  'home adapter must reuse the observed Yuque menu control'
+);
+
+for (const forbidden of [
+  'document.cookie',
+  'localStorage',
+  'sessionStorage',
+  'indexedDB',
+  'textContent',
+  'innerText',
+  'innerHTML',
+  'outerHTML',
+  'window.location.href'
+]) {
+  requireCondition(!adapter.includes(forbidden), `home adapter must not read ${forbidden}`);
+}
+
+if (menuScript) {
+  class FakeHTMLElement {
+    clicked = false;
+
+    getBoundingClientRect() {
+      return { width: 120, height: 52 };
+    }
+
+    click() {
+      this.clicked = true;
+    }
+  }
+
+  const selector = '#ReactApp .m-wrapper > #header.m-header .navi-left > .btn-burger';
+  const target = new FakeHTMLElement();
+  const trustedContext = {
+    window: {
+      location: { protocol: 'https:', hostname: 'www.yuque.com' },
+      getComputedStyle: () => ({ display: 'block', visibility: 'visible' })
+    },
+    document: {
+      querySelectorAll: (value) => value === selector ? [target] : []
+    },
+    HTMLElement: FakeHTMLElement
+  };
+
+  try {
+    const result = JSON.parse(runInNewContext(menuScript, trustedContext));
+    requireCondition(
+      result.ok === true && target.clicked,
+      'home adapter must dispatch click on the unique visible Yuque menu'
+    );
+  } catch (error) {
+    requireCondition(false, 'home adapter smoke test failed: ' + error.message);
+  }
+
+  const blockedTarget = new FakeHTMLElement();
+  const untrustedContext = {
+    window: {
+      location: { protocol: 'https:', hostname: 'example.com' },
+      getComputedStyle: () => ({ display: 'block', visibility: 'visible' })
+    },
+    document: {
+      querySelectorAll: () => [blockedTarget]
+    },
+    HTMLElement: FakeHTMLElement
+  };
+
+  try {
+    const result = JSON.parse(runInNewContext(menuScript, untrustedContext));
+    requireCondition(
+      result.ok === false &&
+        result.reason === 'unsupported-origin' &&
+        !blockedTarget.clicked,
+      'home adapter must not interact with non-Yuque origins'
+    );
+  } catch (error) {
+    requireCondition(false, 'home adapter origin-guard test failed: ' + error.message);
+  }
+}
+
 if (process.exitCode) {
   process.exit(process.exitCode);
 }
 
-console.log('[config-check] HarmonyOS 7 project and bounded DOM inspector are valid.');
+console.log('[config-check] HarmonyOS 7 project, DOM inspector and Yuque menu adapter are valid.');

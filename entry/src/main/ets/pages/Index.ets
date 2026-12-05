@@ -1,6 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { YUQUE_DOM_INSPECTION_SCRIPT } from '../web/YuqueDomInspector';
+import { YUQUE_HOME_MENU_SCRIPT } from '../web/YuqueHomeAdapter';
 
 const YUQUE_HOME_URL: string = 'https://www.yuque.com/';
 
@@ -45,6 +46,7 @@ struct Index {
 
   @State private pageStatus: string = '正在连接';
   @State private pageLoaded: boolean = false;
+  @State private menuBusy: boolean = false;
   @State private diagnosticBusy: boolean = false;
   @State private diagnosticsVisible: boolean = false;
   @State private diagnosticReport: string = '';
@@ -66,6 +68,30 @@ struct Index {
     this.diagnosticsVisible = false;
     this.pageLoaded = false;
     this.webController.refresh();
+  }
+
+  private async triggerYuqueMenu(): Promise<void> {
+    if (!this.pageLoaded || this.menuBusy) {
+      return;
+    }
+
+    this.menuBusy = true;
+    try {
+      const result: string = await this.webController.runJavaScript(YUQUE_HOME_MENU_SCRIPT);
+      if (result.includes('"ok":true')) {
+        this.pageStatus = '菜单操作已发送';
+      } else if (result.includes('unsupported-origin')) {
+        this.pageStatus = '非语雀页面';
+      } else if (result.includes('menu-not-visible')) {
+        this.pageStatus = '菜单当前不可见';
+      } else {
+        this.pageStatus = '未找到语雀菜单';
+      }
+    } catch {
+      this.pageStatus = '菜单操作失败';
+    } finally {
+      this.menuBusy = false;
+    }
   }
 
   private async inspectPage(): Promise<void> {
@@ -126,6 +152,13 @@ struct Index {
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor('#202124');
+
+        Button(this.menuBusy ? '…' : '菜单')
+          .fontSize(12)
+          .height(32)
+          .margin({ left: 8 })
+          .enabled(this.pageLoaded && !this.menuBusy)
+          .onClick(() => this.triggerYuqueMenu());
 
         Blank();
 
