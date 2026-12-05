@@ -16,18 +16,25 @@ function requireCondition(condition, message) {
 }
 
 function extractTemplateScript(source, exportName, filename) {
-  const expression = new RegExp(
-    `^export const ${exportName}: string = \\\`([\\\\s\\\\S]*)\\\`;\\\\s*$`
-  );
-  const match = source.match(expression);
-  requireCondition(Boolean(match), `${filename} JavaScript template must be extractable`);
-  if (!match) {
+  const declaration = `export const ${exportName}: string = \``;
+  const declarationStart = source.indexOf(declaration);
+  if (declarationStart < 0) {
+    requireCondition(false, `${filename} JavaScript template must be extractable`);
     return null;
   }
 
+  const contentStart = declarationStart + declaration.length;
+  const contentEnd = source.indexOf('\`; ', contentStart);
+  const terminator = contentEnd >= 0 ? contentEnd : source.indexOf('\`;\n', contentStart);
+  if (terminator < 0) {
+    requireCondition(false, `${filename} JavaScript template terminator must be present`);
+    return null;
+  }
+
+  const script = source.slice(contentStart, terminator);
   try {
-    new Script(match[1], { filename });
-    return match[1];
+    new Script(script, { filename });
+    return script;
   } catch (error) {
     requireCondition(false, `${filename} JavaScript syntax invalid: ${error.message}`);
     return null;
